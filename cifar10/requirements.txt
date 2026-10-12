@@ -1,0 +1,22 @@
+# ============================================================
+# CIFAR-10 project dependencies (Python >= 3.10 recommended)
+# ============================================================
+# Install everything:   pip install -r requirements.txt
+# GPU runs on Linux/WSL2: replace the tensorflow line below with
+#   tensorflow[and-cuda]>=2.18
+# That extra supplies the NVIDIA CUDA and cuDNN wheels. CPU runs and native
+# Windows use the plain tensorflow line as written.
+
+# ---- Training (cifar10/train) ----
+# The version floors are TensorFlow 2.18 and Keras 3.10. On Kaggle, use the
+# preinstalled stack when it meets both floors.
+tensorflow>=2.18
+keras>=3.10
+numpy>=1.26
+scikit-learn              # stratified train/val split
+matplotlib                # training curves, prediction previews
+pyyaml                    # YAML config files
+
+# ---- ONNX export (train/export_onnx.py) ----
+tf2onnx>=1.17.0
+onnx>=1.16
