@@ -1,0 +1,46 @@
+# Gate: flake8 (repo-root .flake8) then CPU smoke tests for the cifar10
+# training pipeline. No GPU, no dataset download, no pretrained weights:
+# the smoke tests build only the from-scratch models (cnn, custom resnet)
+# and exercise the MixUp/CutMix graph path on synthetic tensors.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # tensorflow 2.18 ships wheels for 3.9-3.12; the pyproject
+        # requires-python floor is 3.10, so the gate covers the top two
+        # supported versions
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install flake8 pytest
+          # Plain tensorflow is the combined CPU+GPU wheel; its CUDA and
+          # cuDNN runtimes arrive only through the [and-cuda] extra, so on
+          # these GPU-less runners it executes on CPU. Keras is pinned at
+          # the 3.10.0 floor.
+          python -m pip install "tensorflow==2.18.*" "keras==3.10.0" \
+            scikit-learn matplotlib pyyaml "tf2onnx>=1.17.0" onnx
+
+      - name: Lint
+        run: flake8 .
+
+      - name: Smoke tests
+        working-directory: cifar10/train
+        run: python -m pytest -q
