@@ -2,6 +2,8 @@
 # CIFAR-10 project dependencies (Python >= 3.10 recommended)
 # ============================================================
 # Install everything:   pip install -r requirements.txt
+# ONNX backend only:    pip install onnxruntime flask flask-cors "pillow>=9.1" numpy
+#                       (needs NO TensorFlow)
 # GPU runs on Linux/WSL2: replace the tensorflow line below with
 #   tensorflow[and-cuda]>=2.18
 # That extra supplies the NVIDIA CUDA and cuDNN wheels. CPU runs and native
@@ -20,3 +22,10 @@ pyyaml                    # YAML config files
 # ---- ONNX export (train/export_onnx.py) ----
 tf2onnx>=1.17.0
 onnx>=1.16
+
+# ---- Inference service (cifar10/inference) ----
+# BACKEND=onnx needs only onnxruntime (+ flask stack); BACKEND=tf needs tensorflow
+flask>=3.0
+flask-cors
+pillow>=9.1
+onnxruntime>=1.17

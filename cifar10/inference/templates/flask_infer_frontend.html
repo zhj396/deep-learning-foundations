@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Image Classification</title>
+
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    /* Small pulse animation */
+    .pulse-dot { animation: pulse 1.5s infinite; }
+    @keyframes pulse { 0% { transform: scale(1); opacity: 1 } 70% { transform: scale(1.6); opacity: .3 } 100% { transform: scale(1); opacity: 1 } }
+
+    /* Drag-and-drop highlight */
+    .drag-over { box-shadow: 0 6px 30px rgba(0,0,0,0.12); }
+
+    /* File list styling */
+    .file-item { transition: all 0.2s ease; }
+    .file-item:hover { background-color: #f8fafc; }
+    .file-item.selected { background-color: #e0e7ff; border-left: 3px solid #4f46e5; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800">
+  <div class="max-w-6xl mx-auto p-6">
+    <header class="flex items-center justify-between mb-6">
+      <h1 class="text-2xl font-bold">Image Classification</h1>
+      <div class="text-sm text-slate-600">Models: CNN / ResNet / ResNet50 / EfficientNetB0</div>
+    </header>
+
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div class="md:col-span-2 space-y-6">
+        <!-- Upload area -->
+        <div class="bg-white p-4 rounded shadow">
+          <h2 class="text-lg font-semibold mb-4">Upload Files</h2>
+          <div id="dropArea" class="border-2 border-dashed border-slate-300 rounded-lg p-6 bg-white transition-all" >
+            <div class="flex items-center gap-4">
+              <div class="flex-1">
+                <div class="text-lg font-medium">Drag images or a ZIP here, or click to browse</div>
+                <div class="text-sm text-slate-500">Multi-image upload (field name: files) or ZIP batch. Top-k and model selection are sent with the inference request.</div>
+              </div>
+              <div>
+                <button id="browseBtn" class="px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700">Browse Files</button>
+              </div>
+            </div>
+
+            <input id="fileInput" type="file" multiple class="hidden" />
+
+            <div id="help" class="mt-4 text-sm text-slate-500">Example: upload several PNG/JPG files at once, or a single ZIP containing images.</div>
+          </div>
+
+          <!-- Progress bar + loader -->
+          <div class="mt-4 flex items-center gap-4">
+            <div class="w-full bg-white rounded p-4 border">
+              <div class="flex items-center justify-between">
+                <div class="text-sm font-medium">Upload Progress</div>
+                <div id="statusText" class="text-sm text-slate-500" role="status">Idle</div>
+              </div>
+              <div class="mt-3">
+                <div class="w-full bg-slate-100 rounded overflow-hidden h-3">
+                  <div id="progressBar" style="width:0%" class="h-3 bg-indigo-500 transition-all"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="w-24">
+              <div id="loader" class="hidden flex-col items-center gap-2 text-center">
+                <div class="w-8 h-8 rounded-full bg-indigo-500 pulse-dot"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 flex justify-end">
+            <button id="uploadBtn" class="px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed">Upload Files</button>
+          </div>
+        </div>
+
+        <!-- Uploaded file list -->
+        <div class="bg-white p-4 rounded shadow">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-semibold">Uploaded Files</h2>
+            <div class="flex gap-2">
+              <button id="refreshFilesBtn" class="px-3 py-1 bg-slate-100 rounded text-sm hover:bg-slate-200">Refresh</button>
+              <button id="clearFilesBtn" class="px-3 py-1 bg-red-100 text-red-700 rounded text-sm hover:bg-red-200">Clear</button>
+            </div>
+          </div>
+
+          <div id="filesList" class="border rounded max-h-60 overflow-y-auto">
+            <div class="p-4 text-center text-slate-500">No uploaded files yet</div>
+          </div>
+          <div id="filesStatus" class="text-sm text-red-700" role="status"></div>
+
+          <div class="mt-4 flex justify-between">
+            <div class="text-sm text-slate-600">
+              <span id="selectedCount">0</span> file(s) selected
+            </div>
+            <div class="flex gap-2">
+              <button id="selectAllBtn" class="px-3 py-1 bg-slate-100 rounded text-sm hover:bg-slate-200">Select All</button>
+              <button id="deselectAllBtn" class="px-3 py-1 bg-slate-100 rounded text-sm hover:bg-slate-200">Deselect All</button>
+            </div>
+          </div>
+        </div>
+
+        <section id="failedFilesCard" class="bg-white p-4 rounded shadow hidden" aria-live="polite">
+          <h2 class="font-semibold">Failed files</h2>
+          <ul id="failedFilesList" class="mt-2 max-h-40 overflow-y-auto space-y-1 text-sm text-red-700"></ul>
+        </section>
+
+        <!-- Results table -->
+        <div id="resultsCard" class="bg-white p-4 rounded shadow hidden">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="font-semibold">Inference Results (Preview)</h2>
+            <div class="flex items-center gap-2">
+              <button id="downloadCsvBtn" class="px-3 py-1 bg-green-600 text-white rounded text-sm">Download CSV</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table id="resultsTable" class="w-full text-left table-auto">
+              <thead class="text-slate-600 text-sm">
+                <tr>
+                  <th class="px-3 py-2">#</th>
+                  <th class="px-3 py-2">Filename</th>
+                  <th class="px-3 py-2">Top-k</th>
+                  <th class="px-3 py-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="bg-slate-50 p-3 rounded">
+              <canvas id="barChart"></canvas>
+            </div>
+            <div id="detailCard" class="bg-slate-50 p-3 rounded text-sm text-slate-700">Select a row to view details</div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="bg-white p-4 rounded shadow">
+        <div class="mb-4">
+          <label for="backendSelect" class="block text-sm text-slate-600 mb-1">Backend</label>
+          <select id="backendSelect" class="w-full border rounded px-2 py-2">
+            <option value="onnx">onnx</option>
+            <option value="tf">tf</option>
+            <option value="tflite">tflite</option>
+          </select>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm text-slate-600 mb-1">Model</label>
+          <select id="modelSelect" class="w-full border rounded px-2 py-2">
+            <option value="cnn">cnn</option>
+            <option value="resnet">resnet</option>
+            <option value="resnet50">resnet50</option>
+            <option value="efficientnetb0">efficientnetb0</option>
+          </select>
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm text-slate-600 mb-1">Top-k</label>
+          <input id="topKInput" type="number" value="3" min="1" max="10" step="1" class="w-full border rounded px-2 py-2" />
+        </div>
+
+        <div class="mb-4">
+          <label class="block text-sm text-slate-600 mb-1">File Types</label>
+          <div class="text-sm text-slate-500">PNG/JPG/JPEG images, or a ZIP archive containing images</div>
+        </div>
+
+        <div class="flex gap-2">
+          <button id="predictBtn" class="flex-1 px-3 py-2 bg-indigo-600 text-white rounded">Run Inference</button>
+          <button id="resetBtn" class="px-3 py-2 border rounded">Reset</button>
+        </div>
+        <div class="mt-3 flex items-center gap-2 text-sm text-slate-500" role="status">
+          <div id="predictionLoader" class="hidden w-3 h-3 rounded-full bg-indigo-500 pulse-dot"></div>
+          <span id="predictionStatus">Idle</span>
+        </div>
+
+        <div class="mt-6 p-3 bg-blue-50 rounded border border-blue-200">
+          <h3 class="font-medium text-blue-800 mb-2">How to Use</h3>
+          <ul class="text-sm text-blue-700 space-y-1">
+            <li>1. Upload files</li>
+            <li>2. Select files</li>
+            <li>3. Configure parameters</li>
+            <li>4. Run inference</li>
+          </ul>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="mt-8 text-sm text-slate-500">Note: backend endpoint /upload stores files, /predict_from_dir runs inference on them.</footer>
+  </div>
+
+<script>
+  // Elements
+  const dropArea = document.getElementById('dropArea');
+  const fileInput = document.getElementById('fileInput');
+  const browseBtn = document.getElementById('browseBtn');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const statusText = document.getElementById('statusText');
+  const progressBar = document.getElementById('progressBar');
+  const uploadLoader = document.getElementById('loader');
+  const failedFilesCard = document.getElementById('failedFilesCard');
+  const failedFilesList = document.getElementById('failedFilesList');
+  const resultsCard = document.getElementById('resultsCard');
+  const resultsTableBody = document.querySelector('#resultsTable tbody');
+  const downloadCsvBtn = document.getElementById('downloadCsvBtn');
+  const backendSelect = document.getElementById('backendSelect');
+  const modelSelect = document.getElementById('modelSelect');
+  const topKInput = document.getElementById('topKInput');
+  const predictBtn = document.getElementById('predictBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const predictionLoader = document.getElementById('predictionLoader');
+  const predictionStatus = document.getElementById('predictionStatus');
+  const barCtx = document.getElementById('barChart').getContext('2d');
+  const detailCard = document.getElementById('detailCard');
+  const filesList = document.getElementById('filesList');
+  const filesStatus = document.getElementById('filesStatus');
+  const refreshFilesBtn = document.getElementById('refreshFilesBtn');
+  const clearFilesBtn = document.getElementById('clearFilesBtn');
+  const selectAllBtn = document.getElementById('selectAllBtn');
+  const deselectAllBtn = document.getElementById('deselectAllBtn');
+  const selectedCount = document.getElementById('selectedCount');
+
+  let currentFiles = []; // Files picked in the browser, pending upload
+  let uploadedFiles = []; // Files already stored on the server
+  let selectedFiles = []; // Files selected for inference
+  let lastCsvUrl = null;
+  let activeUpload = null;
+  let uploadStatusTimer = null;
+  let activePrediction = null;
+  let chart = null;
+
+  // Init
+  document.addEventListener('DOMContentLoaded', () => {
+    loadBackends();
+    loadUploadedFiles();
+    if (uploadedFiles.length) refreshUploadedFiles();
+  });
+
+  // Populate the backend selector from /health and restore the last choice
+  async function loadBackends() {
+    try {
+      const response = await fetch('/health', {cache: 'no-store'});
+      const health = await response.json();
+      if (!response.ok || health.status !== 'healthy') return;
+      const names = Array.isArray(health.backends_available) ? health.backends_available : [];
+      if (names.length > 0) {
+        backendSelect.replaceChildren(...names.map(name => {
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          return option;
+        }));
+      }
+      const preferred = [localStorage.getItem('selectedBackend'), health.backend]
+        .find(name => name && Array.from(backendSelect.options).some(o => o.value === name));
+      if (preferred) backendSelect.value = preferred;
+    } catch (error) {
+      console.error('Could not load backends:', error);
+    }
+  }
+
+  backendSelect.addEventListener('change', () => {
+    localStorage.setItem('selectedBackend', backendSelect.value);
+  });
+
+  // Open the file browser
+  browseBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', (e) => {
+    setCurrentFiles(e.target.files);
+    highlightDropArea(false);
+  });
+
+  // Drag-and-drop effects
+  ['dragenter', 'dragover'].forEach(evt => {
+    dropArea.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); highlightDropArea(true); });
+  });
+  ['dragleave', 'drop'].forEach(evt => {
+    dropArea.addEventListener(evt, (e) => { e.preventDefault(); e.stopPropagation(); highlightDropArea(false); });
+  });
+
+  dropArea.addEventListener('drop', (e) => {
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    fileInput.value = '';
+    setCurrentFiles(dt.files);
+  });
+
+  function highlightDropArea(enabled) {
+    dropArea.classList.toggle('drag-over', enabled);
+  }
+
+  function clearUploadStatusTimer() {
+    if (uploadStatusTimer !== null) {
+      clearTimeout(uploadStatusTimer);
+      uploadStatusTimer = null;
+    }
+  }
+
+  function showPendingSelection() {
+    statusText.textContent = currentFiles.length ? `${currentFiles.length} file(s) selected` : 'Idle';
+    progressBar.style.width = currentFiles.length ? '100%' : '0%';
+  }
+
+  function showUploadStatus(message) {
+    statusText.textContent = currentFiles.length ? `${message}, ${currentFiles.length} file(s) selected` : message;
+  }
+
+  function setCurrentFiles(files) {
+    currentFiles = Array.from(files);
+    clearUploadStatusTimer();
+    if (activeUpload) {
+      showUploadStatus('Uploading...');
+    } else {
+      showPendingSelection();
+    }
+  }
+
+  // Upload files to the server
+  uploadBtn.addEventListener('click', async () => {
+    if (activeUpload) return;
+    if (currentFiles.length === 0) {
+      alert('Please select files first (images or ZIP)');
+      return;
+    }
+
+    const upload = {files: currentFiles};
+    activeUpload = upload;
+    clearUploadStatusTimer();
+    uploadBtn.disabled = true;
+    uploadLoader.classList.remove('hidden');
+    statusText.textContent = 'Uploading...';
+
+    try {
+      const formData = new FormData();
+      upload.files.forEach(file => {
+        formData.append('files', file);
+      });
+
+      const response = await fetch('/upload', {
+        method: 'POST',
+        body: formData
+      });
+
+      const result = await response.json();
+
+      if (response.ok && result.status === 'success') {
+        // Update the uploaded-file list
+        result.files.forEach(filePath => {
+          const fileName = filePath.split(/[\\/]/).pop();
+          const fileInfo = {
+            name: fileName,
+            path: filePath,
+          };
+
+          if (!uploadedFiles.some(f => f.path === filePath)) {
+            uploadedFiles.push(fileInfo);
+          }
+        });
+
+        saveUploadedFiles();
+        renderFilesList();
+        const skipped = result.skipped.length;
+        const summary = `Uploaded ${result.files.length} file(s), skipped ${skipped}`;
+        progressBar.style.width = '100%';
+
+        // Clear the selection associated with this upload.
+        if (currentFiles === upload.files) {
+          currentFiles = [];
+          fileInput.value = '';
+        }
+        showUploadStatus(summary);
+
+        uploadStatusTimer = setTimeout(() => {
+          uploadStatusTimer = null;
+          if (!activeUpload) showPendingSelection();
+        }, 2000);
+      } else {
+        throw new Error(result.error || result.message || 'Upload failed');
+      }
+    } catch (error) {
+      console.error('Upload failed:', error);
+      showUploadStatus('Upload failed');
+      alert('Upload failed: ' + error.message);
+    } finally {
+      activeUpload = null;
+      uploadBtn.disabled = false;
+      uploadLoader.classList.add('hidden');
+    }
+  });
+
+  // Persist the uploaded-file list in localStorage
+  function saveUploadedFiles() {
+    localStorage.setItem('uploadedFiles', JSON.stringify(uploadedFiles));
+  }
+
+  // Restore the uploaded-file list from localStorage
+  function loadUploadedFiles() {
+    const storedFiles = localStorage.getItem('uploadedFiles');
+    if (storedFiles) {
+      uploadedFiles = JSON.parse(storedFiles);
+    }
+
+    renderFilesList();
+  }
+
+  async function refreshUploadedFiles() {
+    const pathsToCheck = new Set(uploadedFiles.map(file => file.path));
+    try {
+      const response = await fetch('/uploaded_files', {cache: 'no-store'});
+      const result = await response.json();
+      if (!response.ok || result.status !== 'success') {
+        throw new Error(result.message || 'Could not refresh uploaded files');
+      }
+      const availablePaths = new Set(result.files.map(file => file.path));
+      uploadedFiles = uploadedFiles.filter(file =>
+        !pathsToCheck.has(file.path) || availablePaths.has(file.path)
+      );
+      const retainedPaths = new Set(uploadedFiles.map(file => file.path));
+      selectedFiles = selectedFiles.filter(path => retainedPaths.has(path));
+      saveUploadedFiles();
+      renderFilesList();
+      filesStatus.textContent = '';
+    } catch (error) {
+      console.error('Could not refresh uploaded files:', error);
+      filesStatus.textContent = 'Could not refresh uploaded files';
+    }
+  }
+
+  // Render the file list
+  function renderFilesList() {
+    if (uploadedFiles.length === 0) {
+      filesList.innerHTML = '<div class="p-4 text-center text-slate-500">No uploaded files yet</div>';
+      selectedCount.textContent = '0';
+      return;
+    }
+
+    filesList.innerHTML = '';
+
+    uploadedFiles.forEach(file => {
+      const fileItem = document.createElement('div');
+      fileItem.className = 'file-item p-3 border-b flex items-center gap-3';
+
+      const isSelected = selectedFiles.includes(file.path);
+      if (isSelected) {
+        fileItem.classList.add('selected');
+      }
+
+      // File icon
+      const icon = document.createElement('div');
+      icon.className = 'w-8 h-8 bg-indigo-100 rounded flex items-center justify-center';
+      icon.innerHTML = `
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      `;
+
+      // File info
+      const fileInfo = document.createElement('div');
+      fileInfo.className = 'flex-1';
+      const fileNameEl = document.createElement('div');
+      fileNameEl.className = 'font-medium text-sm';
+      fileNameEl.textContent = file.name;
+      const filePathEl = document.createElement('div');
+      filePathEl.className = 'text-xs text-slate-500';
+      filePathEl.textContent = file.path;
+      fileInfo.appendChild(fileNameEl);
+      fileInfo.appendChild(filePathEl);
+
+      // Selection checkbox
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = isSelected;
+      checkbox.className = 'file-checkbox';
+      checkbox.addEventListener('change', (e) => {
+        e.stopPropagation();
+        toggleFileSelection(file.path, checkbox.checked);
+      });
+
+      fileItem.appendChild(checkbox);
+      fileItem.appendChild(icon);
+      fileItem.appendChild(fileInfo);
+
+      fileItem.addEventListener('click', (e) => {
+        if (e.target !== checkbox) {
+          checkbox.checked = !checkbox.checked;
+          toggleFileSelection(file.path, checkbox.checked);
+        }
+      });
+
+      filesList.appendChild(fileItem);
+    });
+
+    selectedCount.textContent = selectedFiles.length;
+  }
+
+  // Toggle a file's selection state
+  function toggleFileSelection(filePath, selected) {
+    if (selected) {
+      if (!selectedFiles.includes(filePath)) {
+        selectedFiles.push(filePath);
+      }
+    } else {
+      const index = selectedFiles.indexOf(filePath);
+      if (index > -1) {
+        selectedFiles.splice(index, 1);
+      }
+    }
+
+    renderFilesList();
+  }
+
+  // Select all / deselect all
+  selectAllBtn.addEventListener('click', () => {
+    selectedFiles = uploadedFiles.map(file => file.path);
+    renderFilesList();
+  });
+
+  deselectAllBtn.addEventListener('click', () => {
+    selectedFiles = [];
+    renderFilesList();
+  });
+
+  // Refresh the file list
+  refreshFilesBtn.addEventListener('click', refreshUploadedFiles);
+
+  // Clear the file list
+  clearFilesBtn.addEventListener('click', () => {
+    if (confirm('Clear the whole uploaded-file list?')) {
+      uploadedFiles = [];
+      selectedFiles = [];
+      saveUploadedFiles();
+      loadUploadedFiles();
+    }
+  });
+
+  // Reset the UI
+  resetBtn.addEventListener('click', () => {
+    if (activePrediction) {
+      activePrediction.abort();
+      activePrediction = null;
+    }
+    fileInput.value = '';
+    setCurrentFiles([]);
+    clearPredictionResults();
+    predictionLoader.classList.add('hidden');
+    predictionStatus.textContent = 'Idle';
+  });
+
+  // Send the inference request
+  predictBtn.addEventListener('click', async () => {
+    if (selectedFiles.length === 0) {
+      alert('Please select files to run inference on');
+      return;
+    }
+    if (!topKInput.reportValidity()) return;
+
+    const model = modelSelect.value;
+    const topK = topKInput.value === '' ? Number(topKInput.defaultValue) : topKInput.valueAsNumber;
+    const selectedFileInfos = uploadedFiles.filter(file => selectedFiles.includes(file.path));
+    const filePaths = selectedFileInfos.map(file => file.path);
+
+    activePrediction?.abort();
+    const prediction = new AbortController();
+    activePrediction = prediction;
+    clearPredictionResults();
+    predictionLoader.classList.remove('hidden');
+    predictionStatus.textContent = 'Running inference...';
+
+    try {
+      const response = await fetch('/predict_from_dir', {
+        method: 'POST',
+        signal: prediction.signal,
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model_name: model,
+          backend: backendSelect.value,
+          top_k: topK,
+          files: filePaths
+        })
+      });
+
+      const result = await response.json();
+      if (activePrediction !== prediction) return;
+
+      if (!response.ok || result.status !== 'success') {
+        renderFailedFiles(result.details || []);
+        throw new Error(result.error || result.message || 'Inference failed');
+      }
+
+      const failed = result.failed || [];
+      renderFailedFiles(failed);
+      const summary = `Done [${result.backend || backendSelect.value}]: ${result.total} result(s)`;
+      predictionStatus.textContent = failed.length ? `${summary}, ${failed.length} failed` : summary;
+      populateResults(result.results || []);
+      lastCsvUrl = result.csv_url;
+      resultsCard.classList.remove('hidden');
+    } catch (error) {
+      if (activePrediction !== prediction) return;
+      console.error('Inference failed:', error);
+      predictionStatus.textContent = 'Inference failed';
+      alert('Inference failed: ' + error.message);
+    } finally {
+      if (activePrediction === prediction) {
+        activePrediction = null;
+        predictionLoader.classList.add('hidden');
+      }
+    }
+  });
+
+  function renderFailedFiles(failures) {
+    failedFilesList.replaceChildren();
+    failures.forEach(file => {
+      const row = document.createElement('li');
+      const name = file.file_id || file.path || file.filename || 'Unnamed file';
+      row.textContent = `${name}: ${file.error}`;
+      failedFilesList.appendChild(row);
+    });
+    failedFilesCard.classList.toggle('hidden', failures.length === 0);
+  }
+
+  function clearPredictionResults() {
+    lastCsvUrl = null;
+    resultsCard.classList.add('hidden');
+    resultsTableBody.replaceChildren();
+    detailCard.textContent = 'Select a row to view details';
+    if (chart) {
+      chart.destroy();
+      chart = null;
+    }
+    renderFailedFiles([]);
+  }
+
+  // Download the result CSV
+  downloadCsvBtn.addEventListener('click', () => {
+    if (!lastCsvUrl) {
+      alert('No CSV available yet');
+      return;
+    }
+    window.open(lastCsvUrl, '_blank');
+  });
+
+  // Fill the results table
+  function populateResults(resultsPreview) {
+    resultsTableBody.innerHTML = '';
+    resultsPreview.forEach((r, i) => {
+      const tr = document.createElement('tr');
+      tr.className = 'border-t';
+
+      const idxCell = document.createElement('td');
+      idxCell.className = 'px-3 py-2 text-sm';
+      idxCell.textContent = String(i + 1);
+
+      const nameCell = document.createElement('td');
+      nameCell.className = 'px-3 py-2 text-sm';
+      nameCell.textContent = r.filename;
+      if (r.file_id) {
+        const fileId = document.createElement('div');
+        fileId.className = 'text-xs text-slate-500 break-all';
+        fileId.textContent = r.file_id;
+        nameCell.appendChild(fileId);
+      }
+
+      const topCell = document.createElement('td');
+      topCell.className = 'px-3 py-2 text-sm';
+      r.top.forEach(t => {
+        const line = document.createElement('div');
+        line.textContent = `${t.class} (${(t.confidence * 100).toFixed(2)}%)`;
+        topCell.appendChild(line);
+      });
+
+      const actionCell = document.createElement('td');
+      actionCell.className = 'px-3 py-2 text-sm';
+      const viewBtn = document.createElement('button');
+      viewBtn.className = 'viewBtn px-2 py-1 bg-indigo-600 text-white rounded text-xs';
+      viewBtn.textContent = 'View';
+      viewBtn.addEventListener('click', () => showDetail(r));
+      actionCell.appendChild(viewBtn);
+
+      tr.appendChild(idxCell);
+      tr.appendChild(nameCell);
+      tr.appendChild(topCell);
+      tr.appendChild(actionCell);
+      resultsTableBody.appendChild(tr);
+    });
+  }
+
+  // Show the top-k bar chart for one row
+  function showDetail(row) {
+    detailCard.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'font-medium mb-2';
+    title.textContent = row.file_id || row.filename;
+    detailCard.appendChild(title);
+    const labels = row.top.map(x => x.class);
+    const values = row.top.map(x => Math.round(x.confidence * 100));
+
+    if (chart) chart.destroy();
+    chart = new Chart(barCtx, {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: 'Confidence (%)',
+          data: values,
+          backgroundColor: 'rgba(79, 70, 229, 0.7)',
+          borderColor: 'rgba(79, 70, 229, 1)',
+          borderWidth: 1
+        }]
+      },
+      options: {
+        responsive: true,
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 100,
+            ticks: {
+              callback: function(value) {
+                return value + '%';
+              }
+            }
+          }
+        }
+      }
+    });
+
+    // Detailed list
+    const list = document.createElement('div');
+    list.className = 'mt-3';
+    row.top.forEach((t, idx) => {
+      const p = document.createElement('div');
+      p.className = 'text-sm py-1 border-b';
+      const strong = document.createElement('strong');
+      strong.textContent = `${idx + 1}. ${t.class}`;
+      p.appendChild(strong);
+      p.appendChild(document.createTextNode(` — ${(t.confidence * 100).toFixed(2)}%`));
+      list.appendChild(p);
+    });
+    detailCard.appendChild(list);
+  }
+</script>
+</body>
+</html>

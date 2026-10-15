@@ -11,8 +11,9 @@ description = "Deep-learning fundamentals: multi-backbone CIFAR-10 training (Ten
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]
-# The smoke suite can be launched from the repository root (testpaths) or
-# from cifar10/train, as CI does; either way pytest inserts cifar10/train
-# into sys.path, which the flat module layout's imports
-# (from config import Config, ...) rely on.
-testpaths = ["cifar10/train"]
+# Both cifar10 suites can be launched from the repository root (testpaths)
+# or from their own directory, as CI does; either way pytest inserts that
+# directory into sys.path, which the flat module layouts' imports
+# (from config import Config, ... in train; from backends import
+# OrtBackend, ... in inference) rely on.
+testpaths = ["cifar10/train", "cifar10/inference"]
