@@ -218,3 +218,25 @@ channel order, ImageNet channel means subtracted, on [0, 255]).
   values in `logs/train.log`)
 - `checkpoints/<model>/figures/predictions.png` — up to 10 original RGB test images in test
   order with true and predicted labels and confidence scores
+
+## Results (full runs on Kaggle T4 ×2)
+
+MirroredStrategy, 2 replicas, global batch 128 (64/GPU); seed 42, stratified 40k/10k/10k
+split; test set is the official CIFAR-10 10k.
+
+| Model | Recipe | Test acc | Notes |
+|---|---|---|---|
+| cnn | scratch, 50 epochs max, flip + MixUp/CutMix | **87.00%** | ran all 50 epochs (best ep 48, val_acc 0.8721) |
+| resnet | scratch, 50 epochs max, flip + MixUp/CutMix | **88.14%** | 0.73M params; early stop at 30 of 50 (best ep 29, val_acc 0.8847) |
+| resnet50 | transfer, 30 + fine-tune 20 (top 20%, lr 1e-5) | **94.55%** | frozen phase early-stopped at 24 of 30 (val 0.9125) → fine-tuned 0.9487 (+3.6pp, ep 37; stopped at ep 43 of 44) |
+| efficientnetb0 | transfer, 30 + fine-tune 20 (top 20%, lr 1e-5) | **94.22%** | frozen phase early-stopped at 15 of 30 (val 0.9004) → fine-tuned 0.9439 (+4.4pp, ep 35) |
+
+Takeaways: the from-scratch backbones reach 87.00% (cnn, 0.55M params) and 88.14% (resnet,
+0.73M params; early-stopped at 30 epochs), a ~1.1pp gap. Two-phase transfer adds ~6–6.5pp in
+test accuracy over the resnet baseline, with the fine-tune phase contributing +3.6pp
+(resnet50) / +4.4pp (efficientnetb0) of validation accuracy on top of the frozen-backbone
+phase.
+
+Serving parity: all four exported ONNX models re-evaluated on the full 10k test set through
+the inference service's preprocessing (`../inference/`, ONNX Runtime CPU) match the
+training-log accuracies within ±0.1pp (PIL vs `tf.image.resize` interpolation).
