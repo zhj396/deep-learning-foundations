@@ -27,7 +27,43 @@ cifar10/artifacts/
 
 Override the location with `ARTIFACTS_DIR` (default `../artifacts`).
 
+## Model Weights
+
+The lightweight `cnn` ONNX export (`cifar10/artifacts/cnn/model.onnx`, 2.2 MB, opset 17) and
+its `config.json` are committed, so the default ONNX backend serves `cnn` out of the box.
+The configuration records the resolved Kaggle training parameters.
+
+The ONNX exports for all four models — including `cnn`, ~102 MiB archived — are attached to
+the repository's
+[latest GitHub release](https://github.com/zhj396/deep-learning-foundations/releases/latest)
+as `cifar10-artifacts-onnx.tar.gz` (a `.sha256` checksum is published next to it). Place the
+downloaded archive in the repository root and run the extraction command there.
+
+```bash
+tar -xzf cifar10-artifacts-onnx.tar.gz -C cifar10/artifacts
+```
+
+Each model directory then contains `model.onnx` and `config.json`. The ONNX full-test
+accuracies match the [recorded training results](../train/README.md) within ±0.1pp.
+
+To serve `BACKEND=tflite` (`model.tflite`) or `BACKEND=tf` (`saved_model/`), download
+`cifar10-artifacts-all.tar.gz` (~642 MiB) and its `.sha256` from the same release to the
+repository root. Run the extraction command from that directory.
+
+```bash
+tar -xzf cifar10-artifacts-all.tar.gz -C cifar10/artifacts
+```
+
+It is self-contained: it contains the same `model.onnx` exports as the ONNX bundle, plus
+`model.tflite`, `saved_model/`, `model.keras` and `config.json` for all four models. The
+tf/tflite exports can also be regenerated on Kaggle using `cifar10/train/train.py`. On CPU,
+the TensorFlow SavedModel backend executes the full TensorFlow graph for the 224×224
+backbones, and a single `resnet50` request can exceed the batcher's 30-second timeout. For
+CPU demos, prefer `BACKEND=onnx` or `BACKEND=tflite`.
+
 ## Install & Run
+
+Run the serving commands from `cifar10/inference`.
 
 ```bash
 # ONNX backend (no TensorFlow needed)

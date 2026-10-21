@@ -1,0 +1,42 @@
+{
+  "seed": 42,
+  "val_split_ratio": 0.2,
+  "class_names": [
+    "airplane",
+    "automobile",
+    "bird",
+    "cat",
+    "deer",
+    "dog",
+    "frog",
+    "horse",
+    "ship",
+    "truck"
+  ],
+  "input_shape": [
+    32,
+    32,
+    3
+  ],
+  "num_classes": 10,
+  "model_type": "cnn",
+  "batch_size": 128,
+  "epochs": 50,
+  "patience": 3,
+  "label_smoothing": 0.1,
+  "lr_mode": "plateau",
+  "init_lr": 0.001,
+  "min_lr": 1e-06,
+  "factor": 0.5,
+  "cosine_restart_epochs": 10,
+  "mode": "full",
+  "fine_epochs": 20,
+  "fine_tune_lr": 1e-05,
+  "fine_tune_at": null,
+  "fine_tune_ratio": null,
+  "augmentation": {
+    "horizontal_flip": true
+  },
+  "use_mix": true,
+  "root_dir": "/kaggle/working"
+}

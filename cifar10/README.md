@@ -43,6 +43,32 @@ epochs). ImageNet transfer reaches ~94.4%, with the fine-tune phase adding +3.6p
 Per-model early stopping, validation results, and the ONNX re-evaluation summary are in
 [train/README.md](train/README.md).
 
+## Model Weights
+
+The repository ships the lightweight `cnn` ONNX export (`cifar10/artifacts/cnn/model.onnx`,
+2.2 MB) with its `config.json`, so the default ONNX backend runs out of the box. The
+configuration records the resolved Kaggle training parameters. From `cifar10/inference`, run
+`BACKEND=onnx python app.py` (see Serving below for all backends).
+
+The other models and export formats live outside git. Place the downloaded archives in the
+repository root and run the extraction commands from that directory.
+
+- **ONNX, all four models** (`cnn`, `resnet`, `resnet50`, `efficientnetb0`;
+  `cifar10-artifacts-onnx.tar.gz`, ~102 MiB): download the archive and its `.sha256` from
+  the [latest GitHub release][release] and extract it into `cifar10/artifacts/`:
+  `tar -xzf cifar10-artifacts-onnx.tar.gz -C cifar10/artifacts`
+- **All export formats** (`model.onnx`, `model.tflite`, `saved_model/`, `model.keras` and
+  `config.json` for all four models; `cifar10-artifacts-all.tar.gz`, ~642 MiB): download
+  this archive and its `.sha256` from the same release and extract it into
+  `cifar10/artifacts/` with `tar -xzf cifar10-artifacts-all.tar.gz -C cifar10/artifacts`.
+  The self-contained bundle includes the same `model.onnx` files as the ONNX bundle, plus
+  `model.tflite` and `saved_model/` for `BACKEND=tflite` and `BACKEND=tf`, and `model.keras`
+  for further training. All formats can also be regenerated on Kaggle using
+  `cifar10/train/train.py`. See [`train/README.md`](train/README.md) for full-run results
+  and the ONNX re-evaluation summary.
+
+[release]: https://github.com/zhj396/deep-learning-foundations/releases/latest
+
 ## Quick Start
 
 ### Local environment

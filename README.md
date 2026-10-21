@@ -14,6 +14,9 @@ Convolutional vision training projects: from-scratch backbones and ImageNet tran
   MirroredStrategy on multi-GPU
 - Exports to Keras / SavedModel / TFLite / ONNX; serving with dynamic request batching and a
   web UI
+- Bundled `cnn` ONNX export (2.2 MB) runs the serving app out of the box; the four-model
+  ONNX (~102 MiB) and self-contained all-format (~642 MiB, includes ONNX) bundles are on
+  GitHub Releases
 - Details, accuracy table, and usage: [`cifar10/README.md`](cifar10/README.md)
 
 ## Environment

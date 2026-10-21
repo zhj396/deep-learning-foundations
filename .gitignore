@@ -42,3 +42,14 @@ htmlcov/
 
 # ---- Jupyter ----
 .ipynb_checkpoints/
+
+# ---- Bundled inference artifact (exceptions to the rules above) ----
+# The lightweight cnn ONNX export (2.2 MB) + config.json ship with the repo so
+# the default ONNX backend runs out of the box. Everything else under
+# artifacts/ stays ignored; the remaining ONNX exports are on GitHub Releases.
+!cifar10/artifacts/
+cifar10/artifacts/*
+!cifar10/artifacts/cnn/
+cifar10/artifacts/cnn/*
+!cifar10/artifacts/cnn/config.json
+!cifar10/artifacts/cnn/model.onnx
