@@ -11,9 +11,11 @@ description = "Deep-learning fundamentals: multi-backbone CIFAR-10 training (Ten
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]
-# Both cifar10 suites can be launched from the repository root (testpaths)
-# or from their own directory, as CI does; either way pytest inserts that
-# directory into sys.path, which the flat module layouts' imports
-# (from config import Config, ... in train; from backends import
-# OrtBackend, ... in inference) rely on.
-testpaths = ["cifar10/train", "cifar10/inference"]
+# CI runs each CIFAR-10 suite from its own directory. Pytest adds these
+# directories to sys.path for the flat module imports in each suite.
+# CI runs transformer-pt-en/tests from the repository root. Its
+# conftest.py adds data_prep/ to sys.path. The testpaths setting also
+# allows all suites to be launched from the repository root.
+# The cleaning tests require xxhash (data_prep/requirements.txt), and
+# pytest skips that module if it is absent.
+testpaths = ["cifar10/train", "cifar10/inference", "transformer-pt-en/tests"]
